@@ -122,5 +122,17 @@ BRANDING_PROFILES = {
             {'size': '180x180', 'href': '/static/images/WAVE/apple-touch-icon.png'},
             {'size': '270x270', 'href': '/static/images/WAVE/mstile-270x270.png'}
         ]
+    },
+    'WCARC': {
+        'logo_path': 'images/WCARC/TeamLogo.png',
+        'callsign': 'WCARC',
+        'site_name': 'WCARC Exam Results',
+        'subtitle': 'For convenience only, not part of ExamTools.org',
+        'favicons': [
+            {'size': '32x32', 'href': '/static/images/WCARC/favicon-32x32.png'},
+            {'size': '192x192', 'href': '/static/images/WCARC/favicon-192x192.png'},
+            {'size': '180x180', 'href': '/static/images/WCARC/apple-touch-icon.png'},
+            {'size': '270x270', 'href': '/static/images/WCARC/mstile-270x270.png'}
+        ]
     }
 }
