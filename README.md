@@ -248,14 +248,14 @@ Then open **Software → Setup Python App** and create an application. Use Pytho
 
 | Setting | Value |
 | --- | --- |
-| Application root | `python_apps/kr4ml-ham_exam_results` |
+| Application root | `python_apps/kr4ml/ham_exam_results` |
 | Application URL domain | `kr4ml.net` |
 | Application URL path | `/ham_exam_results` |
 | Application startup file | `passenger_wsgi.py` |
 | Application entry point | `application` |
 
 The application root in this example is
-`/home/your_username/python_apps/kr4ml-ham_exam_results`. Keep application
+`/home/your_username/python_apps/kr4ml/ham_exam_results`. Keep application
 roots outside the domain's document root. For example, a future SurfExams app
 could use `python_apps/surfexams-check_frn`.
 The public URL is configured in cPanel; do not use cPanel's internal addon
@@ -272,7 +272,7 @@ is only preserved here as a backup.
 In cPanel **Terminal**:
 
 ```bash
-cd ~/python_apps/kr4ml-ham_exam_results
+cd ~/python_apps/kr4ml/ham_exam_results
 if [ -f passenger_wsgi.py ]; then
     mv passenger_wsgi.py passenger_wsgi.py.namecheap-default
 fi
@@ -290,8 +290,8 @@ virtual environment. Run that command, then install the project's pinned
 dependencies:
 
 ```bash
-cd ~/python_apps/kr4ml-ham_exam_results
-source ~/virtualenv/python_apps/kr4ml-ham_exam_results/3.13/bin/activate
+cd ~/python_apps/kr4ml/ham_exam_results
+source ~/virtualenv/python_apps/kr4ml/ham_exam_results/3.13/bin/activate
 python --version
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
@@ -327,8 +327,8 @@ In cPanel **Terminal**, activate the application's virtual environment using
 the command shown by Setup Python App, then run:
 
 ```bash
-cd ~/python_apps/kr4ml-ham_exam_results
-source ~/virtualenv/python_apps/kr4ml-ham_exam_results/3.13/bin/activate
+cd ~/python_apps/kr4ml/ham_exam_results
+source ~/virtualenv/python_apps/kr4ml/ham_exam_results/3.13/bin/activate
 git pull origin main
 python -m pip install -r requirements.txt
 mkdir -p tmp
