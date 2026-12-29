@@ -65,6 +65,20 @@ The images can be hosted locally or remotely. For remotely hosted images, a full
 
 The default team is also specified in `config.py` with the key `DEFAULT_TEAM`.
 
+## Usage statistics
+
+Privacy is a fundamental principle of this processor: it does not retain processed PDFs or personal information. Uploaded PDFs are temporary and deleted immediately after processing. Statistics must never contain applicant names, filenames, scores, question details, visitor identifiers, or other personal information.
+
+Statistics are stored as daily UTC aggregates in `stats/daily-YYYY-MM-DD.json`: report counts by team, and exam counts by team, class, and pass/fail outcome. A report can contain multiple exams. Only recognized classes and outcomes are included in exam counts; failed processing and page visits are not counted. The selected `team` or `brand` parameter determines attribution, including the default team for missing or unrecognized values. This reflects the chosen branding, not verified team identity. A statistics write failure is logged and does not prevent the report from being displayed.
+
+Set `HAM_RESULTS_STATS_DIR` to choose a writable statistics directory outside the web document root. The default `stats/` directory is excluded from Git. Back up this directory to retain history; check the application error log if statistics cannot be written. Earlier `requests-YYYY-MM.jsonl` logs remain included in report totals, but contain no exam breakdown; new statistics use daily aggregates.
+
+The unlinked dashboard at `?view=stats` is **public** to anyone who knows the URL. It shows report totals by team and UTC day, and exam totals by team, class, and outcome, for all history or the last 30 calendar days including today. It does not expose the raw statistics files. Exam counts begin when this feature is enabled.
+
+Unlike QOTD and FOTD, this app does not need a separate reduction process: each active day is already stored as aggregate counts rather than individual report events. The dashboard reads all daily files, so their number and the work required to load history grow over time. If dashboard loading or file management becomes noticeably slow, older daily files could be consolidated while retaining daily counts and avoiding double-counting. Until such a process exists, keep all daily files in the statistics directory and back them up together. Legacy `requests-YYYY-MM.jsonl` files, if present, are individual request logs and must also remain in the directory to preserve their contribution to report totals.
+
+Run the focused checks with `python -m unittest discover -s tests`.
+
 ## Setup (local development)
 
 1️⃣ Clone the repository:
@@ -353,7 +367,7 @@ application changes.
 	`export HAM_RESULTS_DEBUG=1`
 
 - Uploaded PDFs are stored temporarily on the server and **deleted immediately after processing**.
-- No exam or user data is saved.
+- No exam or applicant data is saved; anonymous report counts are retained as described above.
 - The question pool JSON files must match the current active exam pools.
 - To create favicons for a new team (aka brand), either design custom icons at the sizes listed below, or start with the logo for the team (e.g. `TeamLogo.png`) and apply the `imagemagik convert` command as follows:
 

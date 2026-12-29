@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block pagetitle %}Exam report usage statistics{% endblock %}
+{% block content %}
+<main class="stats-dashboard">
+<h1>Exam report usage statistics</h1>
+<p>Successful report requests, not individual exams or unique visitors. Dates are UTC. Team is determined by the selected brand.</p>
+<nav aria-label="Time period" class="stats-period">
+  <a href="?view=stats"{% if period == 'all' %} aria-current="page"{% endif %}>All history</a>
+  <a href="?view=stats&amp;period=30"{% if period == '30' %} aria-current="page"{% endif %}>Last 30 days</a>
+</nav>
+<p class="stats-total"><strong>{{ total }}</strong> reports generated</p>
+<details open><summary>By team</summary>
+<div class="stats-table-wrap"><table><thead><tr><th>Team</th><th>Reports</th></tr></thead><tbody>
+{% for team, count in teams %}<tr><td>{{ team }}</td><td>{{ count }}</td></tr>{% else %}<tr><td colspan="2">No events in this period</td></tr>{% endfor %}
+</tbody></table></div></details>
+<details open><summary>Exams by team, class and outcome</summary>
+<p>Counts include only exams with a recognized class and outcome; older request logs do not contain exam counts.</p>
+<div class="stats-table-wrap"><table><thead><tr><th>Team</th><th>Exam class</th><th>Passed</th><th>Failed</th></tr></thead><tbody>
+{% for team, exam_class, passed, failed in exam_rows %}<tr><td>{{ team }}</td><td>{{ exam_class }}</td><td>{{ passed }}</td><td>{{ failed }}</td></tr>{% else %}<tr><td colspan="4">No exam counts in this period</td></tr>{% endfor %}
+</tbody></table></div></details>
+<details open><summary>By day</summary>
+<div class="stats-table-wrap"><table><thead><tr><th>Date (UTC)</th><th>Reports</th></tr></thead><tbody>
+{% for day, count in days %}<tr><td>{{ day }}</td><td>{{ count }}</td></tr>{% else %}<tr><td colspan="2">No events in this period</td></tr>{% endfor %}
+</tbody></table></div></details>
+</main>
+{% endblock %}

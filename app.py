@@ -1,4 +1,9 @@
 import os
+import tempfile
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import stats_store
 from flask import Flask, request, render_template
 import processor  # local module for PDF parsing and reporting
 from config import BRANDING_PROFILES, DEFAULT_TEAM
@@ -10,15 +15,20 @@ app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = '/tmp'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024
 
-@app.context_processor
-def inject_branding():
+def selected_team():
     selected = (
         request.args.get('team')
         or request.args.get('brand')
         or DEFAULT_TEAM
     ).upper()
-    branding = BRANDING_PROFILES.get(selected, BRANDING_PROFILES[DEFAULT_TEAM])
-    return dict(branding=branding)
+    return selected if selected in BRANDING_PROFILES else DEFAULT_TEAM
+
+@app.context_processor
+def inject_branding():
+    return dict(branding=BRANDING_PROFILES[selected_team()])
+
+def stats_directory():
+    return Path(os.environ.get("HAM_RESULTS_STATS_DIR", str(Path(app.root_path) / "stats")))
 
 def exam_type_from_designator(designator):
     """
@@ -41,6 +51,38 @@ def index():
     - GET: Render the upload page.
     - POST: Handle uploaded PDF, parse results, and display report.
     """
+    if request.method == 'GET' and request.args.get('view') == 'stats':
+        period = request.args.get('period', 'all')
+        if period not in ('all', '30'):
+            return 'Invalid statistics period.', 400
+        try:
+            counts, exam_counts = stats_store.snapshot(stats_directory())
+        except (OSError, ValueError):
+            app.logger.exception('Unable to read report statistics')
+            return 'Statistics are currently unavailable.', 503
+        cutoff = (datetime.now(timezone.utc).date() - timedelta(days=29)).isoformat()
+        days, teams = Counter(), Counter()
+        for (day, team), count in counts.items():
+            if period == 'all' or day >= cutoff:
+                days[day] += count
+                teams[team] += count
+        exam_totals = Counter()
+        for (day, team, exam_class, outcome), count in exam_counts.items():
+            if period == 'all' or day >= cutoff:
+                exam_totals[(team, exam_class, outcome)] += count
+        exam_rows = [(team, exam_class,
+                      exam_totals[(team, exam_class, 'Passed')],
+                      exam_totals[(team, exam_class, 'Failed')])
+                     for team in sorted({key[0] for key in exam_totals})
+                     for exam_class in stats_store.CLASSES
+                     if exam_totals[(team, exam_class, 'Passed')] or exam_totals[(team, exam_class, 'Failed')]]
+        response = app.make_response(render_template(
+            'stats.html', period=period, days=sorted(days.items(), reverse=True),
+            teams=sorted(teams.items(), key=lambda item: (-item[1], item[0])),
+            total=sum(days.values()), exam_rows=exam_rows))
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+        return response
+
     if request.method == 'POST':
         file = request.files.get('pdf_file')
         if not file or file.filename == '':
@@ -52,17 +94,18 @@ def index():
             return render_template('upload.html', error='Only PDF files are allowed')
 
         # Save the uploaded file to a temp location
-        temp_path = os.path.join(app.config['UPLOAD_FOLDER'], 'uploaded.pdf')
-        file.save(temp_path)
-
+        temp_path = None
         try:
+            with tempfile.NamedTemporaryFile(dir=app.config['UPLOAD_FOLDER'], suffix='.pdf', delete=False) as temp_file:
+                temp_path = temp_file.name
+                file.save(temp_file)
             # Parse the PDF to extract all results
             applicant_name, results = processor.parse_exam_pdf(temp_path)
 
             if not applicant_name or not results:
                 print(
                     "[WARN] PDF parsed but no applicant name or exam results were extracted. "
-                    f"applicant_name={applicant_name!r}, results_count={len(results) if results else 0}"
+                    f"results_count={len(results) if results else 0}"
                 )
                 return render_template(
                     'upload.html',
@@ -70,11 +113,18 @@ def index():
                           "Please make sure you are uploading an ExamTools 'Results' PDF."
                 )
 
-            return render_template(
+            response = render_template(
                 'report.html',
                 applicant=applicant_name,
                 results=results
             )
+            try:
+                exams = [(exam.get('exam_type'), (exam.get('score') or {}).get('status'))
+                         for exam in results]
+                stats_store.append(stats_directory(), selected_team(), exams)
+            except (OSError, ValueError):
+                app.logger.exception('Unable to record report statistics')
+            return response
 
         except FileNotFoundError as e:
             print(f"[ERROR] Missing question pool file: {e}")
@@ -95,7 +145,7 @@ def index():
 
         finally:
             # Ensure the uploaded temp file is always deleted
-            if os.path.exists(temp_path):
+            if temp_path and os.path.exists(temp_path):
                 os.remove(temp_path)
 
     # GET request: just render the upload page

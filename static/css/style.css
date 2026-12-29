@@ -241,3 +241,111 @@ details.help-section[open] summary {
 .button + .button {
     margin-left: 10px;
 }
+/* Usage dashboard */
+.stats-dashboard {
+    max-width: 960px;
+    margin: 36px auto;
+    color: #222;
+}
+
+.stats-dashboard > p {
+    color: #555;
+    line-height: 1.5;
+}
+
+.stats-period {
+    display: flex;
+    gap: 8px;
+    margin: 24px 0;
+    flex-wrap: wrap;
+}
+
+.stats-period a {
+    margin: 0;
+    padding: 9px 14px;
+    border: 1px solid #cbd5cb;
+    border-radius: 6px;
+    color: #315e36;
+    background: #fff;
+}
+
+.stats-period a:hover,
+.stats-period a[aria-current="page"] {
+    background: #e6f0e6;
+    border-color: #88aa88;
+}
+
+.stats-dashboard .stats-total {
+    margin: 0 0 24px;
+    color: #333;
+}
+
+.stats-total strong {
+    font-size: 1.8em;
+    color: #315e36;
+    vertical-align: middle;
+    margin-right: 5px;
+}
+
+.stats-dashboard details {
+    margin: 16px 0;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.stats-dashboard summary {
+    padding: 14px 16px;
+    background: #f3f5f2;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.stats-dashboard details[open] summary {
+    border-bottom: 1px solid #ddd;
+}
+
+.stats-dashboard details > p {
+    margin: 16px;
+    color: #555;
+    font-size: 0.9em;
+    line-height: 1.5;
+}
+
+.stats-table-wrap {
+    overflow-x: auto;
+    padding: 4px 16px 12px;
+}
+
+.stats-dashboard table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.stats-dashboard th,
+.stats-dashboard td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #e8e8e8;
+    white-space: nowrap;
+}
+
+.stats-dashboard th {
+    color: #555;
+    font-size: 0.9em;
+}
+
+.stats-dashboard tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+@media (max-width: 600px) {
+    body:has(.stats-dashboard) {
+        margin: 20px;
+    }
+
+    .stats-dashboard {
+        margin-top: 28px;
+    }
+}
