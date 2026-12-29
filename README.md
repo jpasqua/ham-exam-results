@@ -73,11 +73,40 @@ Statistics are stored as daily UTC aggregates in `stats/daily-YYYY-MM-DD.json`: 
 
 Set `HAM_RESULTS_STATS_DIR` to choose a writable statistics directory outside the web document root. The default `stats/` directory is excluded from Git. Back up this directory to retain history; check the application error log if statistics cannot be written. Earlier `requests-YYYY-MM.jsonl` logs remain included in report totals, but contain no exam breakdown; new statistics use daily aggregates.
 
-The unlinked dashboard at `?view=stats` is **public** to anyone who knows the URL. It shows report totals by team and UTC day, and exam totals by team, class, and outcome, for all history or the last 30 calendar days including today. It does not expose the raw statistics files. Exam counts begin when this feature is enabled.
+The dashboard at `?view=stats` requires a password. It shows report totals by team and UTC day, and exam totals by team, class, and outcome, for all history or the last 30 calendar days including today. It does not expose the raw statistics files. Exam counts begin when this feature is enabled. See **Dashboard password setup** below before accessing it.
 
 Unlike QOTD and FOTD, this app does not need a separate reduction process: each active day is already stored as aggregate counts rather than individual report events. The dashboard reads all daily files, so their number and the work required to load history grow over time. If dashboard loading or file management becomes noticeably slow, older daily files could be consolidated while retaining daily counts and avoiding double-counting. Until such a process exists, keep all daily files in the statistics directory and back them up together. Legacy `requests-YYYY-MM.jsonl` files, if present, are individual request logs and must also remain in the directory to preserve their contribution to report totals.
 
 Run the focused checks with `python -m unittest discover -s tests`.
+
+## Dashboard password setup
+
+The dashboard uses HTTP Basic authentication with a shared password. The username is ignored; enter any nonempty username. Authentication applies only to the dashboard; report processing remains public. The app includes the versioned `dashboard_auth_v1` component and a password utility, both using only Python's standard library. QOTD and FOTD have not yet been integrated with it. The bundled component is version `0.1.0`; its [distribution and versioning policy](dashboard_auth_v1/README.md) describes how other apps can use and update their own copies.
+
+**HTTPS is required.** Basic authentication sends credentials with every authenticated request. Configure HTTPS and an HTTP-to-HTTPS redirect at the hosting layer, and prevent public access to the WSGI backend. The app does not enforce HTTPS itself because its WSGI environment may be behind a proxy. Never send dashboard credentials over public HTTP. No HTTP development exception is implemented; use local HTTPS to test.
+
+Create a long, unique password with a password manager. From the project directory, create the hash file outside the web document root and repository:
+
+```bash
+venv/bin/python -m dashboard_auth_v1 "$HOME/.dashboard_password"
+```
+
+The utility prompts twice without displaying the password, creates an owner-only file, and safely replaces an existing hash only after generating and validating its replacement. Set `DASHBOARD_PASSWORD_FILE` to the absolute file path in the application's environment. If the component or hash is missing or invalid, the dashboard returns a configuration error while the public app continues to work. The file stores a salted PBKDF2-SHA256 hash, not the password. It is read for every dashboard request, so replacing it changes the password without restarting the app; browser-cached old credentials may need to be replaced. Keep this file out of Git and backups accessible to untrusted users.
+
+For a local-only test, set the hash path and start Flask with a temporary self-signed certificate (the installed `cryptography` dependency supports Flask's `adhoc` certificate):
+
+```bash
+export DASHBOARD_PASSWORD_FILE="$HOME/.dashboard_password"
+venv/bin/flask --app app run --host 127.0.0.1 --cert adhoc
+```
+
+Open `https://127.0.0.1:5000/?view=stats` and accept the browser's self-signed certificate warning only for this local test. Flask's development server and its temporary certificate are not a production HTTPS setup.
+
+### Namecheap and other WSGI hosts
+
+In cPanel **Setup Python App**, set `DASHBOARD_PASSWORD_FILE` to the absolute path of the owner-readable hash file, apply the change, and restart the app. An app-local copy of `dashboard_auth_v1` is used by default. To select a versioned shared copy, set `DASHBOARD_AUTH_DIR` to the absolute directory containing that version's `__init__.py` and restart the app. Install the shared copy and the password utility outside the web document root. Other hosts can configure the same environment variables using their WSGI process manager; the hash file and chosen component must be readable by the app process. Do not expose the WSGI backend directly to the public.
+
+Before enabling this on a public host, verify HTTPS redirects, confirm that the `Authorization` header reaches the app, test unauthenticated and authenticated access, and check logs do not include credentials. Check host-level throttling and measure the cost of password verification on the actual server. There is currently no application-level rate limiting; if suitable host controls are unavailable, assess that risk before public use. The Namecheap configuration and performance have not yet been verified for this implementation.
 
 ## Setup (local development)
 
@@ -334,6 +363,112 @@ URL. Use the **Namecheap SSL** cPanel tool to enable an HTTPS redirect.
 For a 500 error, use **Metrics → Errors** in cPanel after reproducing the
 failure. It shows the recent Passenger/Python error messages without exposing
 application tracebacks to site visitors.
+
+### Updating an existing Namecheap installation with dashboard protection
+
+Use this checklist for the first update that adds dashboard authentication to an
+existing installation. The existing dashboard may remain public until the new
+code is running. Arrange a maintenance window, and do not enter dashboard
+credentials until HTTPS and the redirect have been verified. The examples use
+`~/python_apps/kr4ml/ham_exam_results`; replace this path and the URL with your
+actual application settings. This process has not yet been verified on Namecheap.
+
+1. **Prepare and record the current state.** Push the reviewed commit from your
+   development machine, then open cPanel **Terminal**. Go to the existing
+   application root and record its current revision and working-tree status:
+
+   ```bash
+   cd ~/python_apps/kr4ml/ham_exam_results
+   git rev-parse HEAD
+   git status --short
+   ```
+
+   Keep the revision for recovery. If the working tree has changes, preserve and
+   reconcile them before pulling. Back up the complete statistics directory and
+   any host-specific configuration; the directory is `stats/` unless
+   `HAM_RESULTS_STATS_DIR` is configured elsewhere. Check in cPanel that the
+   site's certificate is valid and its HTTP-to-HTTPS redirect is enabled.
+
+2. **Pull the reviewed code.** From the application root, use the actual deployed
+   branch (shown here as `main`):
+
+   ```bash
+   git pull origin main
+   ```
+
+   Confirm `dashboard_auth_v1/__init__.py` is present. Leave the running app
+   untouched until its password configuration is ready. Depending on the hosting
+   server, a code change might be picked up before an explicit restart, so do not
+   assume the previous dashboard stays available during the update.
+
+3. **Create the password hash.** In **Setup Python App**, copy and run the
+   activation command for this application's virtual environment. Then, from
+   the application root, run:
+
+   ```bash
+   python -m dashboard_auth_v1 "$HOME/.dashboard_password"
+   ```
+
+   Enter a long, unique password twice when prompted; typing is hidden. The
+   command safely replaces an existing hash at that path. If that file is already
+   used by another app, choose a new path unless you intend to change its
+   password too. Record the full path; it is `/home/<account>/.dashboard_password`
+   on a typical host. The file must be outside the web document root and readable
+   by the application process.
+
+4. **Configure and restart the app.** In **Setup Python App**, edit this app and
+   add the environment variable `DASHBOARD_PASSWORD_FILE` with the full absolute
+   hash-file path. Enter the actual path, not `$HOME` or `<account>`. Click
+   **Done**, then **Update**, and restart the app. The bundled component is the
+   default; no `DASHBOARD_AUTH_DIR` setting is needed. If one is already set,
+   ensure it selects the intended compatible component or remove it.
+
+5. **Verify HTTPS before authenticating.** In a fresh private browser window,
+   confirm that the public HTTPS URL loads with a valid certificate. Visit the
+   HTTP URL without entering credentials and confirm that it redirects to HTTPS.
+   Ensure the WSGI backend is not independently reachable over public HTTP. If
+   any of these checks fails, stop before entering the dashboard password and
+   fix the hosting configuration.
+
+6. **Test public and protected behavior.** At the HTTPS URL, confirm the normal
+   upload page opens without credentials and process a suitable test PDF. Open
+   `?view=stats` in a private window: it should prompt for credentials. An
+   incorrect password must be rejected; the correct password and any nonempty
+   username should show the dashboard, including the **Last 30 days** view.
+   Test without credentials in a separate private session to avoid cached Basic
+   credentials. If the correct password is repeatedly rejected, confirm that
+   the web server passes the `Authorization` header to Passenger; do not log or
+   share the header or password.
+
+7. **Check failure handling and rotation.** If practical during the maintenance
+   window, temporarily set `DASHBOARD_PASSWORD_FILE` to a nonexistent path in
+   cPanel, apply it and restart. The dashboard should return a configuration
+   error while the public upload page remains available. Restore the correct
+   path, apply it, and restart. To test rotation, run the command from step 3
+   again with a new password. Without restarting, confirm the old password is
+   rejected and the new one works; use separate private sessions to avoid cached
+   credentials. Remember that rotating a shared file affects every app using it.
+
+8. **Check server performance and abuse controls.** From the application root
+   with its virtual environment active, measure the cost of a test hash and
+   verification without using the actual dashboard password:
+
+   ```bash
+   python -c 'import time, dashboard_auth_v1 as a; h=a.make_hash("benchmark-only"); t=time.monotonic(); a.verify_password(h, "benchmark-only"); print("Verification: %.3f seconds" % (time.monotonic()-t))'
+   ```
+
+   Check Namecheap's available request-throttling controls. Authentication has no
+   application-level rate limiting and verifies the password on each protected
+   request. If suitable hosting controls are unavailable, assess the residual
+   guessing and resource-exhaustion risks before continuing public operation.
+   Check cPanel **Metrics → Errors** and applicable logs for errors, and verify
+   that credentials and Authorization headers are not recorded.
+
+9. **Finish or recover.** Reopen the app to users only after the checks pass.
+   If they do not, keep users away, preserve the error details without secrets,
+   and use the recorded prior revision and backups to plan a rollback. Do not
+   reset or overwrite unreviewed server changes. A missing hash intentionally
+   closes the dashboard; it does not make the dashboard public.
 
 ### 🔄 Updating the app in the future
 

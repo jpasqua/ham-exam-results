@@ -1,4 +1,5 @@
 import os
+import importlib.util
 import tempfile
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -7,6 +8,19 @@ import stats_store
 from flask import Flask, request, render_template
 import processor  # local module for PDF parsing and reporting
 from config import BRANDING_PROFILES, DEFAULT_TEAM
+
+# A broken or missing component must not stop the public app from starting.
+try:
+    component_dir = os.environ.get('DASHBOARD_AUTH_DIR')
+    if component_dir:
+        spec = importlib.util.spec_from_file_location(
+            'dashboard_auth_v1', Path(component_dir) / '__init__.py')
+        dashboard_auth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dashboard_auth)
+    else:
+        import dashboard_auth_v1 as dashboard_auth
+except Exception:
+    dashboard_auth = None
 
 # Initialize the Flask app
 app = Flask(__name__)
@@ -52,14 +66,23 @@ def index():
     - POST: Handle uploaded PDF, parse results, and display report.
     """
     if request.method == 'GET' and request.args.get('view') == 'stats':
+        if dashboard_auth is None:
+            app.logger.error('Dashboard authentication component unavailable')
+            return 'Dashboard authentication is unavailable.', 503, {'Cache-Control': 'no-store'}
+        denial = dashboard_auth.check(request.environ, os.environ.get('DASHBOARD_PASSWORD_FILE'))
+        if denial is not None:
+            status, headers, body = denial
+            if status.startswith('503'):
+                app.logger.error('Dashboard authentication configuration unavailable')
+            return body, int(status[:3]), dict(headers)
         period = request.args.get('period', 'all')
         if period not in ('all', '30'):
-            return 'Invalid statistics period.', 400
+            return 'Invalid statistics period.', 400, {'Cache-Control': 'no-store'}
         try:
             counts, exam_counts = stats_store.snapshot(stats_directory())
         except (OSError, ValueError):
             app.logger.exception('Unable to read report statistics')
-            return 'Statistics are currently unavailable.', 503
+            return 'Statistics are currently unavailable.', 503, {'Cache-Control': 'no-store'}
         cutoff = (datetime.now(timezone.utc).date() - timedelta(days=29)).isoformat()
         days, teams = Counter(), Counter()
         for (day, team), count in counts.items():
@@ -81,6 +104,7 @@ def index():
             teams=sorted(teams.items(), key=lambda item: (-item[1], item[0])),
             total=sum(days.values()), exam_rows=exam_rows))
         response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+        response.headers['Cache-Control'] = 'no-store'
         return response
 
     if request.method == 'POST':

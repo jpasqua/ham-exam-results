@@ -1,4 +1,5 @@
 import io
+import base64
 import json
 import os
 import tempfile
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import app as web
 import stats_store
+from dashboard_auth_v1.__main__ import replace_password
 
 
 class StatisticsTests(unittest.TestCase):
@@ -19,6 +21,12 @@ class StatisticsTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         self.client = web.app.test_client()
+        self.password_file = Path(self.directory.name) / 'password'
+        replace_password(self.password_file, 'sample-password')
+        self.password_env = patch.dict(os.environ, {'DASHBOARD_PASSWORD_FILE': str(self.password_file)})
+        self.password_env.start()
+        self.addCleanup(self.password_env.stop)
+        self.auth = {'Authorization': 'Basic ' + base64.b64encode(b'user:sample-password').decode()}
 
     def post(self, query='', filename='result.pdf'):
         return self.client.post('/' + query, data={'pdf_file': (io.BytesIO(b'pdf'), filename)})
@@ -58,8 +66,8 @@ class StatisticsTests(unittest.TestCase):
         stats_store.append(self.directory.name, 'KR4ML', [('General', 'Failed')], now - timedelta(days=30))
         path = Path(self.directory.name) / 'requests-2020-01.jsonl'
         path.write_text('bad json\n' + json.dumps({'v': 1, 'at': '2020-01-01T00:00:00+00:00', 'team': 'OLD'}) + '\n')
-        all_page = self.client.get('/?view=stats').get_data(as_text=True)
-        recent = self.client.get('/?view=stats&period=30').get_data(as_text=True)
+        all_page = self.client.get('/?view=stats', headers=self.auth).get_data(as_text=True)
+        recent = self.client.get('/?view=stats&period=30', headers=self.auth).get_data(as_text=True)
         self.assertIn('KR4ML</td>', all_page)
         self.assertNotIn('KR4ML</td>', recent)
         self.assertIn('SURF</td>', recent)
@@ -67,7 +75,7 @@ class StatisticsTests(unittest.TestCase):
         self.assertIn('General</td><td>0</td><td>1</td>', all_page)
         self.assertNotIn('General</td><td>0</td><td>1</td>', recent)
         self.assertIn('OLD</td>', all_page)
-        self.assertEqual(self.client.get('/?view=stats&period=bad').status_code, 400)
+        self.assertEqual(self.client.get('/?view=stats&period=bad', headers=self.auth).status_code, 400)
 
 
 if __name__ == '__main__':
