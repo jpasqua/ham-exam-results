@@ -106,7 +106,11 @@ Open `https://127.0.0.1:5000/?view=stats` and accept the browser's self-signed c
 
 The default hash location is `~/.dashboard_password` in the application process's home directory. To use a different location, set `DASHBOARD_PASSWORD_FILE` to its absolute path in cPanel **Setup Python App**, apply the change, and restart the app. Verify that the host actually passes the variable to the application process; cPanel settings may not always appear in the process environment. An app-local copy of `dashboard_auth_v1` is used by default. To select a versioned shared copy, set `DASHBOARD_AUTH_DIR` to the absolute directory containing that version's `__init__.py` and restart the app. Install the shared copy and the password utility outside the web document root. Other hosts can configure the same environment variables using their WSGI process manager; the hash file and chosen component must be readable by the app process. Do not expose the WSGI backend directly to the public.
 
-Before enabling this on a public host, verify HTTPS redirects, confirm that the `Authorization` header reaches the app, test unauthenticated and authenticated access, and check logs do not include credentials. Check host-level throttling and measure the cost of password verification on the actual server. There is currently no application-level rate limiting; if suitable host controls are unavailable, assess that risk before public use. The Namecheap configuration and performance have not yet been verified for this implementation.
+On the existing Namecheap installation, HTTPS and the HTTP-to-HTTPS redirect worked, the `Authorization` header reached the app, incorrect credentials were rejected, and valid credentials opened the dashboard. Public PDF processing and the last-30-days view also worked. Replacing the hash rejected the old password and accepted the new one without a restart. A single password-verification benchmark took approximately 0.113 seconds on that server; performance may differ on other hosts.
+
+During that test, the `DASHBOARD_PASSWORD_FILE` variable shown in cPanel did not reach either the app's process environment or its WSGI request, although the process could read the file. The default home-directory path worked. If you configure a different path, verify that the running app receives the variable; setting it in cPanel alone may not be sufficient.
+
+The application does not implement rate limiting. The availability of suitable Namecheap throttling and whether server logs record Authorization headers have not been verified. Operators should check their host's controls and logs and assess the guessing and resource-exhaustion risks; password verification runs on every protected request. Other installations should independently verify HTTPS, backend exposure, header forwarding, performance, and authentication behavior.
 
 ## Setup (local development)
 
@@ -371,7 +375,7 @@ existing installation. The existing dashboard may remain public until the new
 code is running. Arrange a maintenance window, and do not enter dashboard
 credentials until HTTPS and the redirect have been verified. The examples use
 `~/python_apps/kr4ml/ham_exam_results`; replace this path and the URL with your
-actual application settings. This process has not yet been verified on Namecheap.
+actual application settings. The core authentication and rotation steps have been tested on one Namecheap installation; verify them on each installation.
 
 1. **Prepare and record the current state.** Push the reviewed commit from your
    development machine, then open cPanel **Terminal**. Go to the existing
@@ -441,11 +445,10 @@ actual application settings. This process has not yet been verified on Namecheap
    the web server passes the `Authorization` header to Passenger; do not log or
    share the header or password.
 
-7. **Check failure handling and rotation.** If practical during the maintenance
-   window, temporarily set `DASHBOARD_PASSWORD_FILE` to a nonexistent path in
-   cPanel, apply it and restart. The dashboard should return a configuration
-   error while the public upload page remains available. Restore the correct
-   path, apply it, and restart. To test rotation, run the command from step 3
+7. **Check failure handling and rotation.** Test missing-file handling in an
+   isolated environment: the dashboard should return a configuration error while
+   the public upload page remains available. Do not assume a cPanel environment
+   variable change reaches the app process. To test rotation, run the command from step 3
    again with a new password. Without restarting, confirm the old password is
    rejected and the new one works; use separate private sessions to avoid cached
    credentials. Remember that rotating a shared file affects every app using it.
