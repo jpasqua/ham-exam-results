@@ -91,7 +91,7 @@ Create a long, unique password with a password manager. From the project directo
 venv/bin/python -m dashboard_auth_v1 "$HOME/.dashboard_password"
 ```
 
-The utility prompts twice without displaying the password, creates an owner-only file, and safely replaces an existing hash only after generating and validating its replacement. Set `DASHBOARD_PASSWORD_FILE` to the absolute file path in the application's environment. If the component or hash is missing or invalid, the dashboard returns a configuration error while the public app continues to work. The file stores a salted PBKDF2-SHA256 hash, not the password. It is read for every dashboard request, so replacing it changes the password without restarting the app; browser-cached old credentials may need to be replaced. Keep this file out of Git and backups accessible to untrusted users.
+The utility prompts twice without displaying the password, creates an owner-only file, and safely replaces an existing hash only after generating and validating its replacement. By default, the app reads `.dashboard_password` in the application process's home directory. Set `DASHBOARD_PASSWORD_FILE` to an absolute path to use another file; an explicitly configured invalid or empty path does not fall back to the default. If the component or hash is missing or invalid, the dashboard returns a configuration error while the public app continues to work. The file stores a salted PBKDF2-SHA256 hash, not the password. It is read for every dashboard request, so replacing it changes the password without restarting the app; browser-cached old credentials may need to be replaced. Keep this file out of Git and backups accessible to untrusted users.
 
 For a local-only test, set the hash path and start Flask with a temporary self-signed certificate (the installed `cryptography` dependency supports Flask's `adhoc` certificate):
 
@@ -104,7 +104,7 @@ Open `https://127.0.0.1:5000/?view=stats` and accept the browser's self-signed c
 
 ### Namecheap and other WSGI hosts
 
-In cPanel **Setup Python App**, set `DASHBOARD_PASSWORD_FILE` to the absolute path of the owner-readable hash file, apply the change, and restart the app. An app-local copy of `dashboard_auth_v1` is used by default. To select a versioned shared copy, set `DASHBOARD_AUTH_DIR` to the absolute directory containing that version's `__init__.py` and restart the app. Install the shared copy and the password utility outside the web document root. Other hosts can configure the same environment variables using their WSGI process manager; the hash file and chosen component must be readable by the app process. Do not expose the WSGI backend directly to the public.
+The default hash location is `~/.dashboard_password` in the application process's home directory. To use a different location, set `DASHBOARD_PASSWORD_FILE` to its absolute path in cPanel **Setup Python App**, apply the change, and restart the app. Verify that the host actually passes the variable to the application process; cPanel settings may not always appear in the process environment. An app-local copy of `dashboard_auth_v1` is used by default. To select a versioned shared copy, set `DASHBOARD_AUTH_DIR` to the absolute directory containing that version's `__init__.py` and restart the app. Install the shared copy and the password utility outside the web document root. Other hosts can configure the same environment variables using their WSGI process manager; the hash file and chosen component must be readable by the app process. Do not expose the WSGI backend directly to the public.
 
 Before enabling this on a public host, verify HTTPS redirects, confirm that the `Authorization` header reaches the app, test unauthenticated and authenticated access, and check logs do not include credentials. Check host-level throttling and measure the cost of password verification on the actual server. There is currently no application-level rate limiting; if suitable host controls are unavailable, assess that risk before public use. The Namecheap configuration and performance have not yet been verified for this implementation.
 
@@ -416,10 +416,11 @@ actual application settings. This process has not yet been verified on Namecheap
    on a typical host. The file must be outside the web document root and readable
    by the application process.
 
-4. **Configure and restart the app.** In **Setup Python App**, edit this app and
-   add the environment variable `DASHBOARD_PASSWORD_FILE` with the full absolute
-   hash-file path. Enter the actual path, not `$HOME` or `<account>`. Click
-   **Done**, then **Update**, and restart the app. The bundled component is the
+4. **Configure and restart the app.** The default hash file is
+   `~/.dashboard_password` in the application process's home directory. If using
+   a different file, set `DASHBOARD_PASSWORD_FILE` to its full absolute path in
+   **Setup Python App**, click **Done**, then **Update**. Confirm the host passes
+   that setting to the app process. Restart the app. The bundled component is the
    default; no `DASHBOARD_AUTH_DIR` setting is needed. If one is already set,
    ensure it selects the intended compatible component or remove it.
 

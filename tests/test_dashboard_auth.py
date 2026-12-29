@@ -61,6 +61,18 @@ class DashboardAuthTests(unittest.TestCase):
             env=environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_default_home_path_and_invalid_override(self):
+        home = Path(self.temp.name) / 'home'
+        home.mkdir()
+        replace_password(home / '.dashboard_password', 'home-password')
+        with patch.dict(os.environ, {'HOME': str(home)}, clear=False):
+            with patch.dict(os.environ, {'DASHBOARD_PASSWORD_FILE': ''}):
+                self.assertEqual(self.client.get('/?view=stats', headers=authorization('home-password')).status_code, 503)
+            with patch.dict(os.environ, clear=False):
+                del os.environ['DASHBOARD_PASSWORD_FILE']
+                self.assertEqual(self.client.get('/?view=stats', headers=authorization('home-password')).status_code, 200)
+                self.assertEqual(self.client.get('/?view=stats', headers=authorization('test-secret')).status_code, 401)
+
     def test_rotation_and_atomic_failure(self):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         with patch('dashboard_auth_v1.__main__.os.replace', side_effect=OSError('failure')):

@@ -69,7 +69,12 @@ def index():
         if dashboard_auth is None:
             app.logger.error('Dashboard authentication component unavailable')
             return 'Dashboard authentication is unavailable.', 503, {'Cache-Control': 'no-store'}
-        denial = dashboard_auth.check(request.environ, os.environ.get('DASHBOARD_PASSWORD_FILE'))
+        # A missing override uses the shared home-directory file. An explicitly
+        # configured path is never replaced by the default if it is invalid.
+        password_file = os.environ.get('DASHBOARD_PASSWORD_FILE')
+        if password_file is None:
+            password_file = str(Path.home() / '.dashboard_password')
+        denial = dashboard_auth.check(request.environ, password_file)
         if denial is not None:
             status, headers, body = denial
             if status.startswith('503'):
